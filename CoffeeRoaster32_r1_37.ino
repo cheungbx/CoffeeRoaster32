@@ -29,6 +29,7 @@ RTD-            Unmatched Wire (e.g., Red)
 F-              Leave empty (The on-board jumpers handle bridging this)
 
 Wiring Reference Table
+
 Peripheral    Pin     ESP32   Target Pin Pin Function / Notes
 Kill Switch           GPIO 4  When pressed go to cool down mode immediately.
 MAX31865      VCC/VIN 3.3V    Power (3.3V logic)
@@ -38,30 +39,36 @@ MAX31865      SDO     GPIO 12 Hardware SPI Master In Slave Out (MISO)
 MAX31865      SDI     GPIO 13 Hardware SPI Master Out Slave In (MOSI)
 MAX31865      CS      GPIO 15 Hardware SPI Chip Select (CS)
 MAX31865      RDY     NC      No need to connect, it pulls low when temperature data is ready for collection. Adafruit library handles polling directly over SPI.
+
 OLED SSD1306
 SSD1306       VCC     3.3V    Power (3.3V)
 SSD1306       GND     GND     Ground Reference
 SSD1306       SDA     GPIO 26 Custom I2C Data Line
 SSD1306       SCL     GPIO 22 Custom I2C Clock Line
+
 Servo's       Brown   GND
 servo's       Red     3.3V
+Servo's       Orange  Singal
 
-Female 8-pin header coming from the Coffee Roasting Machin
-pin 1         GND
-pin 2         5V
-pin 3         Temperature ROTARY encoder
-pin 4         Temperature ROTARY encoder Quadrature Signal
-pin 5         Time ROTARY encoder
-pin 6         Time ROTARY encoder Quadrature Signal
-pin 7         OneOff button
-pin 8         Fan button
+Nano output   Female 8-pin header coming from the Coffee Roasting Machin
+D9            pin 1-Roaster       
+D8            pin 1         GND
+D7            pin 2         5V
+D6            pin 3         Temperature ROTARY encoder
+D5            pin 4         Temperature ROTARY encoder Quadrature Signal
+D4            pin 5         Time ROTARY encoder
+D3            pin 6         Time ROTARY encoder Quadrature Signal
+D2            pin 7         OneOff button
+D1            pin 8         Fan button
 
-TemperaturePin Servo  GPIO 16
-TemperatureAPin       GPIO 25 assigned for Temperature Quadrature Signal
-TimePin        Servo  GPIO 17
-TimeAPin              GPIO 23 assigned for Time Quadrature Signal
-OnOffPin       Servo  GPIO 18
-FanPin         Servo  GPIO 19
+Nano input    ESP32  
+A0            GPIO 16       TemperaturePin Rotary Encoder
+A1            GPIO 25       TemperatureAPin Rotary Encoder Quadrature Signal
+A2            GPIO 17       TimePin Rotry Encoder
+A3            GPIO 23       TimeAPin Rotary Encoder Quadrature Signal
+A4            GPIO 18       OnOffPin
+A5            GPIO 19       FanPin 
+
 */
 
 // 2. Add explicit type mapping for legacy libraries to avoid core breakages
@@ -77,21 +84,17 @@ typedef int32_t s32_t;
 #include <ESPAsyncWebServer.h>
 #pragma GCC diagnostic pop 
 
-// --- Mode Switch Configuration ---
-const bool ServoMode = false; // Set to true to use Servos, false for Direct Digital I/O Control
-
 // --- Configuration Flags ---
 const int DebugLevel = 2; // 1 - summary, 2 - detail. 3 - show wifi password.
+const bool ServoMode = false; // Release 1.37: Set to false to drive roasting machine via digital IO directly
 
 // --- ESP32 Hardware Pins ---
 const int TemperaturePin  = 16; 
-const int TemperatureAPin = 25; // GPIO assigned for Temperature Quadrature Signal
 const int TimePin         = 17; 
-const int TimeAPin        = 23; // GPIO assigned for Time Quadrature Signal
 const int OnOffPin        = 18; 
 const int FanPin          = 19; 
-
-
+const int TemperatureAPin = 25; // GPIO assigned for Temperature Quadrature Signal
+const int TimeAPin        = 23; // GPIO assigned for Time Quadrature Signal
 
 const int pressTime      = 300;
 const int afterPressTime = 300;
@@ -280,7 +283,7 @@ bool isConnectingNetwork = false;
 // --- Forward Declarations ---
 String getFormattedTime(int totalSeconds);
 void executeServoPress(Servo &srv, int degree);
-void ExecuteDigitalPress(int pin);
+void executeDigitalPress(int pin);
 void adjustTemperature(int targetTemp);
 void AdjustTemperatureDigital(int targetTemperature);
 void adjustFanSpeed(int targetSpeed);
@@ -398,55 +401,45 @@ void logRoastDataPoint() {
   }
 }
 
-// --- Low-Level Direct Digital Controls ---
-void ExecuteDigitalPress(int pin) {
+// --- Digital and Servo Control Routines ---
+void executeServoPress(Servo &srv, int degree) {
+  srv.write(degree);
+  delay(pressTime);
+  srv.write(0);
+  delay(afterPressTime);
+}
+
+void executeDigitalPress(int pin) {
   digitalWrite(pin, LOW);
   delay(150);
   digitalWrite(pin, HIGH);
   delay(150);
 }
 
-// Rotary Encoder Simulation Helpers
-static void simulateRotaryStep(int leadingPin, int laggingPin) {
-  // Phase 1: Leading Pin goes LOW
-  digitalWrite(leadingPin, LOW);
-  delay(5);
-  // Phase 2: Lagging Pin goes LOW
-  digitalWrite(laggingPin, LOW);
-  delay(5);
-  // Phase 3: Leading Pin goes HIGH
-  digitalWrite(leadingPin, HIGH);
-  delay(5);
-  // Phase 4: Lagging Pin goes HIGH
-  digitalWrite(laggingPin, HIGH);
-  delay(5);
-}
-
-void AdjustTemperatureDigital(int targetTemperature) {
-  int diff = targetTemperature - lastTemperature;
-  int steps = abs(diff);
-
-  if (diff > 0) {
-    // Turn clockwise: TemperaturePin leading, TemperatureAPin lagging
-    for (int i = 0; i < steps; i++) {
-      simulateRotaryStep(TemperaturePin, TemperatureAPin);
-    }
-  } else if (diff < 0) {
-    // Turn anticlockwise: TemperatureAPin leading, TemperaturePin lagging
-    for (int i = 0; i < steps; i++) {
-      simulateRotaryStep(TemperatureAPin, TemperaturePin);
-    }
+// Quadrature simulation logic helper
+void simulateEncoderTurn(int pinLead, int pinLag, unsigned long durationMs) {
+  unsigned long start = millis();
+  while (millis() - start < durationMs) {
+    digitalWrite(pinLead, LOW);
+    delayMicroseconds(500);
+    digitalWrite(pinLag, LOW);
+    delayMicroseconds(500);
+    digitalWrite(pinLead, HIGH);
+    delayMicroseconds(500);
+    digitalWrite(pinLag, HIGH);
+    delayMicroseconds(500);
   }
-
-  lastTemperature = targetTemperature;
 }
 
-// --- Servo Manipulations ---
-void executeServoPress(Servo &srv, int degree) {
-  srv.write(degree);
-  delay(pressTime);
-  srv.write(0);
-  delay(afterPressTime);
+void simulateEncoderCycle(int pinLead, int pinLag) {
+  digitalWrite(pinLead, LOW);
+  delay(2);
+  digitalWrite(pinLag, LOW);
+  delay(2);
+  digitalWrite(pinLead, HIGH);
+  delay(2);
+  digitalWrite(pinLag, HIGH);
+  delay(2);
 }
 
 void setMaximumTime() {
@@ -460,14 +453,9 @@ void setMaximumTime() {
     delay(300);
   } else {
     if (DebugLevel >= 1) {
-      Serial.printf("[%s] [Hardware] Simulating Rotary Encoder CW to Max Time (3s)\n", getFormattedTime(totalRemainingTimeSec).c_str());
+      Serial.printf("[%s] [Hardware] Simulating Time Encoder CW Max (3 sec)\n", getFormattedTime(totalRemainingTimeSec).c_str());
     }
-    // Continuously simulate clockwise turning for 3 seconds
-    // TimePin leads, TimeAPin lags
-    unsigned long startTime = millis();
-    while (millis() - startTime < 3000) {
-      simulateRotaryStep(TimePin, TimeAPin);
-    }
+    simulateEncoderTurn(TimePin, TimeAPin, 3000);
   }
 }
 
@@ -482,15 +470,24 @@ void setMinimumTime() {
     delay(300);
   } else {
     if (DebugLevel >= 1) {
-      Serial.printf("[%s] [Hardware] Simulating Rotary Encoder CCW to Min Time (3s)\n", getFormattedTime(totalRemainingTimeSec).c_str());
+      Serial.printf("[%s] [Hardware] Simulating Time Encoder CCW Min (3 sec)\n", getFormattedTime(totalRemainingTimeSec).c_str());
     }
-    // Continuously simulate anticlockwise turning for 3 seconds
-    // TimeAPin leads, TimePin lags
-    unsigned long startTime = millis();
-    while (millis() - startTime < 3000) {
-      simulateRotaryStep(TimeAPin, TimePin);
+    simulateEncoderTurn(TimeAPin, TimePin, 3000);
+  }
+}
+
+void AdjustTemperatureDigital(int targetTemperature) {
+  int diff = targetTemperature - lastTemperature;
+  if (diff > 0) {
+    for (int i = 0; i < abs(diff); i++) {
+      simulateEncoderCycle(TemperaturePin, TemperatureAPin);
+    }
+  } else if (diff < 0) {
+    for (int i = 0; i < abs(diff); i++) {
+      simulateEncoderCycle(TemperatureAPin, TemperaturePin);
     }
   }
+  lastTemperature = targetTemperature;
 }
 
 void adjustTemperature(int targetTemp) {
@@ -580,7 +577,7 @@ void adjustFanSpeed(int targetSpeed) {
       if (ServoMode) {
         executeServoPress(ServoFan, FanAngle);
       } else {
-        ExecuteDigitalPress(FanPin);
+        executeDigitalPress(FanPin);
       }
     }
   }
@@ -997,8 +994,12 @@ String generateHtml() {
   html += "<button class='chart' onclick='location.href=\"/chart\"'>Chart</button><br><br>";
 
   if (currentState == MENU_SELECTION) {
-    if (!isConfirmed && ServoMode) {
-      html += "<button class='servo-btn' onclick='location.href=\"/servo_setup\"'>Servo Set up</button><br>";
+    if (!isConfirmed) {
+      if (ServoMode) {
+        html += "<button class='servo-btn' onclick='location.href=\"/servo_setup\"'>Servo Set up</button><br>";
+      } else {
+        html += "<button class='servo-btn' onclick='location.href=\"/digital_setup\"'>Interface Test</button><br>";
+      }
     }
 
     if (hasSyntaxError) {
@@ -1089,6 +1090,35 @@ String generateHtml() {
   return html;
 }
 
+// --- Digital Interface Test Setup Page HTML Generator ---
+String generateDigitalSetupHtml() {
+  String html = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width, initial-scale=1.0'>";
+  html += "<title>Interface Test " + RELEASE_VERSION + "</title>";
+  html += "<style>";
+  html += "body { font-family: Arial, sans-serif; background-color: #faf8f5; margin:15px; color: #3e2723; }";
+  html += ".card { background: white; padding: 15px; max-width: 580px; margin: auto; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); border-top: 5px solid #5d4037; }";
+  html += "button { background-color: #795548; color: white; border: none; padding: 8px 14px; cursor: pointer; border-radius: 4px; margin: 4px; font-size: 14px; }";
+  html += "button.return-btn { background-color: #757575; padding: 10px 20px; font-size: 16px; margin-top: 15px; }";
+  html += ".row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 1px dashed #eee; padding-bottom: 4px; }";
+  html += "</style></head><body><div class='card'>";
+  html += "<h2>Interface Test</h2>";
+  html += "<p><strong>Status:</strong> Interface Test</p><hr>";
+
+  html += "<div class='row'><span>OnOff:</span><button type='button' onclick='fetch(\"/test_digital?act=onoff\")'>Test</button></div>";
+  html += "<div class='row'><span>Fan:</span><button type='button' onclick='fetch(\"/test_digital?act=fan\")'>Test</button></div>";
+  html += "<div class='row'><span>Minimum Time:</span><button type='button' onclick='fetch(\"/test_digital?act=min_time\")'>Test</button></div>";
+  html += "<div class='row'><span>Maximum Time:</span><button type='button' onclick='fetch(\"/test_digital?act=max_time\")'>Test</button></div>";
+
+  for (int temp = 150; temp <= 240; temp += 10) {
+    html += "<div class='row'><span>" + String(temp) + "C:</span><button type='button' onclick='fetch(\"/test_digital?act=temp&val=" + String(temp) + "\")'>Test</button></div>";
+  }
+
+  html += "<br><div style='text-align:center;'>";
+  html += "<button type='button' class='return-btn' onclick='location.href=\"/cancel_servo_setup\"'>Return</button>";
+  html += "</div></div></body></html>";
+  return html;
+}
+
 // --- Chart Page Generator using Pure Native HTML5 SVG ---
 String generateChartHtml() {
   String html = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width, initial-scale=1.0'>";
@@ -1105,7 +1135,7 @@ String generateChartHtml() {
   html += "<script>setInterval(function(){ window.location.reload(); }, 10000);</script>";
   html += "</head><body><div class='card'>";
 
-   html += "<h2>Billy Roaster " + RELEASE_VERSION + "</h2>";
+  html += "<h2>Billy Roaster " + RELEASE_VERSION + "</h2>";
   
   String statusStr = isPaused ? "Paused" : (currentState == Roasting ? "Roasting" : (currentState == Cooldown ? "Cooldown" : "Done"));
   thermo.readRTD();
@@ -1351,11 +1381,15 @@ void updateOledDisplay() {
   display.setTextColor(SSD1306_WHITE);
   display.setCursor(0, 0);
 
-  // --- Servo Setup Mode Screen Layout ---
+  // --- Servo / Interface Setup Mode Screen Layout ---
   if (inServoSetupMode) {
     display.println("Title");
     display.println("---------------------");
-    display.println("Status: Set up");
+    if (ServoMode) {
+      display.println("Status: Set up");
+    } else {
+      display.println("Status: Interface Test");
+    }
     display.display();
     return;
   }
@@ -1456,7 +1490,6 @@ void setup() {
     }
     Serial.println("[System Initializing] ESP32 Billy Roaster Control Stack Ready.");
     Serial.printf("[System Configuration] Execution Version: %s\n", RELEASE_VERSION.c_str());
-    Serial.printf("[System Mode] Operating in %s mode.\n", ServoMode ? "SERVO" : "DIRECT DIGITAL I/O");
   }
 
   Wire.begin(OLED_SDA, OLED_SCL);
@@ -1505,7 +1538,6 @@ void setup() {
     ServoOnOff.write(0);
     ServoFan.write(0);
   } else {
-    // Configure all six Digital I/O Pins
     pinMode(TemperaturePin, OUTPUT);
     pinMode(TimePin, OUTPUT);
     pinMode(OnOffPin, OUTPUT);
@@ -1513,7 +1545,6 @@ void setup() {
     pinMode(TemperatureAPin, OUTPUT);
     pinMode(TimeAPin, OUTPUT);
 
-    // Initial output High
     digitalWrite(TemperaturePin, HIGH);
     digitalWrite(TimePin, HIGH);
     digitalWrite(OnOffPin, HIGH);
@@ -1533,6 +1564,13 @@ void setup() {
     inServoSetupMode = true;
     updateOledDisplay();
     request->send(200, "text/html", generateServoSetupHtml());
+  });
+
+  server.on("/digital_setup", HTTP_GET, [](AsyncWebServerRequest *request){
+    if (!isAuthorizedClient(request)) return;
+    inServoSetupMode = true;
+    updateOledDisplay();
+    request->send(200, "text/html", generateDigitalSetupHtml());
   });
 
   server.on("/chart", HTTP_GET, [](AsyncWebServerRequest *request){
@@ -1583,6 +1621,26 @@ void setup() {
         float currentRatio = request->getParam("val")->value().toFloat();
         testTempValue = currentRatio;
         triggerTestTemp = true;
+      }
+    }
+    request->send(200, "text/plain", "OK");
+  });
+
+  server.on("/test_digital", HTTP_GET, [](AsyncWebServerRequest *request){
+    if (!isAuthorizedClient(request)) return;
+    if (request->hasParam("act")) {
+      String act = request->getParam("act")->value();
+      if (act == "onoff") {
+        executeDigitalPress(OnOffPin);
+      } else if (act == "fan") {
+        executeDigitalPress(FanPin);
+      } else if (act == "min_time") {
+        setMinimumTime();
+      } else if (act == "max_time") {
+        setMaximumTime();
+      } else if (act == "temp" && request->hasParam("val")) {
+        int tVal = request->getParam("val")->value().toInt();
+        adjustTemperature(tVal);
       }
     }
     request->send(200, "text/plain", "OK");
@@ -1870,15 +1928,13 @@ void loop() {
       currentRemainingTimeSec = rawSecs;
       
       if (DebugLevel >= 1) {
-        Serial.printf("[%s] [Sequence] Starting Roasting Cycle. Triggering On/Off switch once.\n", getFormattedTime(totalRemainingTimeSec).c_str());
+        Serial.printf("[%s] [Sequence] Starting Roasting Cycle. Pressing On/Off switch once.\n", getFormattedTime(totalRemainingTimeSec).c_str());
       }
-
       if (ServoMode) {
         executeServoPress(ServoOnOff, OnOffAngle);
       } else {
-        ExecuteDigitalPress(OnOffPin);
+        executeDigitalPress(OnOffPin);
       }
-
       setMaximumTime();
       adjustTemperature(instructions[currentInstructionIdx].temperature);
       adjustFanSpeed(instructions[currentInstructionIdx].fanSpeed);
@@ -1887,19 +1943,13 @@ void loop() {
 
   if (triggerTestOnOff) {
     triggerTestOnOff = false;
-    if (ServoMode) {
-      executeServoPress(ServoOnOff, testServoVal);
-    } else {
-      ExecuteDigitalPress(OnOffPin);
-    }
+    if (ServoMode) executeServoPress(ServoOnOff, testServoVal);
+    else executeDigitalPress(OnOffPin);
   }
   if (triggerTestFan) {
     triggerTestFan = false;
-    if (ServoMode) {
-      executeServoPress(ServoFan, testServoVal);
-    } else {
-      ExecuteDigitalPress(FanPin);
-    }
+    if (ServoMode) executeServoPress(ServoFan, testServoVal);
+    else executeDigitalPress(FanPin);
   }
   if (triggerTestMin) {
     triggerTestMin = false;
@@ -1913,17 +1963,19 @@ void loop() {
   }
   if (triggerTestTemp) {
     triggerTestTemp = false;
-    switch(testTempTarget) {
-      case 150: ratio150C = testTempValue; break;
-      case 160: ratio160C = testTempValue; break;
-      case 170: ratio170C = testTempValue; break;
-      case 180: ratio180C = testTempValue; break;
-      case 190: ratio190C = testTempValue; break;
-      case 200: ratio200C = testTempValue; break;
-      case 210: ratio210C = testTempValue; break;
-      case 220: ratio220C = testTempValue; break;
-      case 230: ratio230C = testTempValue; break;
-      case 240: ratio240C = testTempValue; break;
+    if (ServoMode) {
+      switch(testTempTarget) {
+        case 150: ratio150C = testTempValue; break;
+        case 160: ratio160C = testTempValue; break;
+        case 170: ratio170C = testTempValue; break;
+        case 180: ratio180C = testTempValue; break;
+        case 190: ratio190C = testTempValue; break;
+        case 200: ratio200C = testTempValue; break;
+        case 210: ratio210C = testTempValue; break;
+        case 220: ratio220C = testTempValue; break;
+        case 230: ratio230C = testTempValue; break;
+        case 240: ratio240C = testTempValue; break;
+      }
     }
     adjustTemperature(testTempTarget);
   }
@@ -1945,11 +1997,8 @@ void loop() {
             Serial.printf("[%s] [Kill Switch] Confirmed! Bypassing remaining profile steps straight to Cooldown.\n", getFormattedTime(totalRemainingTimeSec).c_str());
           }
           
-          if (ServoMode) {
-            executeServoPress(ServoOnOff, OnOffAngle);
-          } else {
-            ExecuteDigitalPress(OnOffPin);
-          }
+          if (ServoMode) executeServoPress(ServoOnOff, OnOffAngle); 
+          else executeDigitalPress(OnOffPin);
 
           adjustTemperature(150); 
           setMinimumTime(); 
@@ -2014,11 +2063,8 @@ void loop() {
             Serial.printf("[%s] [Sequence] All instruction phases finished. Triggering Cool Down.\n", getFormattedTime(totalRemainingTimeSec).c_str());
           }
 
-          if (ServoMode) {
-            executeServoPress(ServoOnOff, OnOffAngle);
-          } else {
-            ExecuteDigitalPress(OnOffPin);
-          }
+          if (ServoMode) executeServoPress(ServoOnOff, OnOffAngle); 
+          else executeDigitalPress(OnOffPin);
 
           adjustTemperature(150); 
           setMinimumTime(); 
