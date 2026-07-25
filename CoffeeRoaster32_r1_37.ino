@@ -50,22 +50,22 @@ Servo's       Brown   GND
 servo's       Red     3.3V
 Servo's       Orange  Singal
 
-Nano output   Female 8-pin header coming from the Coffee Roasting Machin
-D9            pin 1-Roaster       
-D8            pin 1         GND
-D7            pin 2         5V
-D6            pin 3         Temperature ROTARY encoder
-D5            pin 4         Temperature ROTARY encoder Quadrature Signal
-D4            pin 5         Time ROTARY encoder
-D3            pin 6         Time ROTARY encoder Quadrature Signal
-D2            pin 7         OneOff button
-D1            pin 8         Fan button
+Arduino Nano  8-pin Female header Coffee Roasting Machine   
+GND           pin 1         GND
+VIN           pin 2         5V
+D9            pin 3         Temperature ROTARY encoder
+D8            pin 4         Temperature ROTARY encoder Quadrature Signal
+D7            pin 5         Time ROTARY encoder
+D6            pin 6         Time ROTARY encoder Quadrature Signal
+D5            pin 7         OneOff button
+D4            pin 8         Fan button
 
-Nano input    ESP32  
-A0            GPIO 16       TemperaturePin Rotary Encoder
-A1            GPIO 25       TemperatureAPin Rotary Encoder Quadrature Signal
-A2            GPIO 17       TimePin Rotry Encoder
-A3            GPIO 23       TimeAPin Rotary Encoder Quadrature Signal
+
+Arduino Nano  ESP32  
+A0            GPIO 25       TemperaturePin Rotary Encoder
+A1            GPIO 16       TemperatureAPin Rotary Encoder Quadrature Signal
+A2            GPIO 23       TimePin Rotry Encoder
+A3            GPIO 17       TimeAPin Rotary Encoder Quadrature Signal
 A4            GPIO 18       OnOffPin
 A5            GPIO 19       FanPin 
 
@@ -89,12 +89,13 @@ const int DebugLevel = 2; // 1 - summary, 2 - detail. 3 - show wifi password.
 const bool ServoMode = false; // Release 1.37: Set to false to drive roasting machine via digital IO directly
 
 // --- ESP32 Hardware Pins ---
-const int TemperaturePin  = 16; 
-const int TimePin         = 17; 
+const int TemperaturePin  = 25; 
+const int TemperatureAPin = 16; // GPIO assigned for Temperature Quadrature Signal
+const int TimePin         = 23; 
+const int TimeAPin        = 17; // GPIO assigned for Time Quadrature Signal
 const int OnOffPin        = 18; 
 const int FanPin          = 19; 
-const int TemperatureAPin = 25; // GPIO assigned for Temperature Quadrature Signal
-const int TimeAPin        = 23; // GPIO assigned for Time Quadrature Signal
+
 
 const int pressTime      = 300;
 const int afterPressTime = 300;
@@ -417,29 +418,25 @@ void executeDigitalPress(int pin) {
 }
 
 // Quadrature simulation logic helper
-void simulateEncoderTurn(int pinLead, int pinLag, unsigned long durationMs) {
-  unsigned long start = millis();
-  while (millis() - start < durationMs) {
-    digitalWrite(pinLead, LOW);
-    delayMicroseconds(500);
-    digitalWrite(pinLag, LOW);
-    delayMicroseconds(500);
-    digitalWrite(pinLead, HIGH);
-    delayMicroseconds(500);
-    digitalWrite(pinLag, HIGH);
-    delayMicroseconds(500);
-  }
-}
+void simulateEncoderTurn(int pinLead, int pinLag, int nbrOfTicks) {
+  
+  Serial.printf("[%s] [Sequence] Encoder Turn Lead Pin: %d, Lag Pin: %d, ticks: %d\n", getFormattedTime(totalRemainingTimeSec).c_str(), pinLead, pinLag, nbrOfTicks);
+     
+  if (nbrOfTicks == 0) return;
+  int pa = (nbrOfTicks > 0) ? pinLead : pinLag;
+  int pb = (nbrOfTicks < 0) ? pinLead : pinLag;
+  
+  for (int i = 0; i < abs(nbrOfTicks); i++) {
+    digitalWrite(pa, LOW);
+    delay(5);
+    digitalWrite(pb, LOW);
+    delay(5);
+    digitalWrite(pa, HIGH);
+    delay(5);
+    digitalWrite(pb, HIGH);
+    delay(5);
 
-void simulateEncoderCycle(int pinLead, int pinLag) {
-  digitalWrite(pinLead, LOW);
-  delay(2);
-  digitalWrite(pinLag, LOW);
-  delay(2);
-  digitalWrite(pinLead, HIGH);
-  delay(2);
-  digitalWrite(pinLag, HIGH);
-  delay(2);
+  }
 }
 
 void setMaximumTime() {
@@ -453,9 +450,9 @@ void setMaximumTime() {
     delay(300);
   } else {
     if (DebugLevel >= 1) {
-      Serial.printf("[%s] [Hardware] Simulating Time Encoder CW Max (3 sec)\n", getFormattedTime(totalRemainingTimeSec).c_str());
+      Serial.printf("[%s] [Hardware] Simulating Time Encoder CW Max (120 ticks\n", getFormattedTime(totalRemainingTimeSec).c_str());
     }
-    simulateEncoderTurn(TimePin, TimeAPin, 3000);
+    simulateEncoderTurn(TimePin, TimeAPin, 120);
   }
 }
 
@@ -470,27 +467,22 @@ void setMinimumTime() {
     delay(300);
   } else {
     if (DebugLevel >= 1) {
-      Serial.printf("[%s] [Hardware] Simulating Time Encoder CCW Min (3 sec)\n", getFormattedTime(totalRemainingTimeSec).c_str());
+      Serial.printf("[%s] [Hardware] Simulating Time Encoder CCW Min (-120 ticks)\n", getFormattedTime(totalRemainingTimeSec).c_str());
     }
-    simulateEncoderTurn(TimeAPin, TimePin, 3000);
+    simulateEncoderTurn(TimePin, TimeAPin, -120);
   }
 }
 
 void AdjustTemperatureDigital(int targetTemperature) {
-  int diff = targetTemperature - lastTemperature;
-  if (diff > 0) {
-    for (int i = 0; i < abs(diff); i++) {
-      simulateEncoderCycle(TemperaturePin, TemperatureAPin);
-    }
-  } else if (diff < 0) {
-    for (int i = 0; i < abs(diff); i++) {
-      simulateEncoderCycle(TemperatureAPin, TemperaturePin);
-    }
-  }
+   simulateEncoderTurn (TemperaturePin, TemperatureAPin, targetTemperature - lastTemperature);
   lastTemperature = targetTemperature;
 }
 
 void adjustTemperature(int targetTemp) {
+     if (DebugLevel >= 1) {
+          Serial.printf("[%s] [Hardware] Adjust to targetTemp %dC from lastTemp %dC.\n", getFormattedTime(totalRemainingTimeSec).c_str(), targetTemp,  lastTemperature);
+       }
+ 
   if (!ServoMode) {
     AdjustTemperatureDigital(targetTemp);
     return;
