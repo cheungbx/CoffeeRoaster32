@@ -272,3 +272,80 @@ Create a temporary .CSV file to store the collected values X,  Y1, Y2 and Y3 in 
 Erase the temporary file when Roasting is confirmed to start.
 
 *4 The calculateRoR() function calculates the RoR for coffee roasting. But it takes samples every 60 seconds. Modify it such that it takes samples every 10 seconds and keeps a rolling history of the samples from the last minute. Then calculate the RoR based on the sample from 60 seconds ago.
+
+Release 1.37:
+Refer to the attached code. This is the ESP32 Coffee Roasting Automation project. Please do not include any ESP8266 codes. Keep all previously defined log messages intact, do not try to streamline the code by removing any of the serial.print statements and debug messages. 
+Produce the fully updated source code, followed by an explanation of changes and code snippets for modified sections.
+*1 set up a const ServoMode = false. When ServoMode == true, follow current codes to drive the coffee roasting machine using Servos. When ServoMode == false, use the following new logics to drive the coffee roasting machine using digital I/O pins directly:
+Reuse the existing pins already assigned to the Servos as the digital I/O pins.
+const int TemperaturePin = 16;
+const int TimePin        = 17;
+const int OnOffPin       = 18;
+const int FanPin         = 19;
+Add two more pins 
+const int TemperatureAPin = 25; // GPIO assigned for Temperature 
+const int TimeAPin= 23; // GPIO assigned for Time Quadrature Signal
+Set up all six pins above for digital output, initial level High
+else follow existing logics to set up these pins for servo.
+ExecuteServoPress - create a new function named ExecuteDigitalPress .
+When not ServoMode calls this new function instead of ExecuteServoPress.
+output low to the pin 
+delay 150ms
+output high to the pin
+delay 150ms
+SetMaximumTime - When not ServoMode use a different logic:
+simulate the signal output of a rotary encoder when someone keeps turning clockwise quickly for 3 seconds using the two pins TimePin (the leading pin when turning encoder clockwise) and TimeAPin (lagging pin when turning encoder clockwise)  
+SetMinimumTime - When not ServoMode use  different the logic:
+simulate the signal output of a rotary encoder when someone keeps turning anticlockwise quickly for 3 seconds using the two pins TimePin (the lagging pin when turning encoder anticlockwise) and TimeAPin (leading pin when turning encoder anticlockwise)  
+AdjustTemperature - create a new function named AdjustTemperatureDigital.
+When not ServoMode calls this new function instead of AdjustTemperature.
+Keeps the current logics to set default last temperature as 230
+diff = targetTemperature - lastTemperature.
+if diff > 0
+	Repeat the following the number of times == abs(diff):
+simulate the signal output of a rotary encoder when someone turns the rotary encoder clockwise to create one cycle of wave output where TemperaturePin is the leading pin, TemperatureAPin is the lagging pin when someone turns the rotary encoder clockwise. 
+if diff < 0
+	Repeat the following the number of times == abs(diff):
+simulate the signal output of a rotary encoder when someone turns the rotary encoder anticlockwise to create one cycle of wave output where TemperaturePin is the lagging pin, TemperatureAPin is the leading pin when someone turns the rotary encoder anticlockwise. 
+if diff == 0 no need to output anything
+For all cases, set lasTemperature = targetTemperature
+If ServoMode == true,display the Servo Set up button and keep current Servo set up codes.
+If ServoMode == false, display the Interface Test button instead of the servo set up button. Create a digital set page similar to the Servo set up page with the following:
+Interface Test screen:
+Billy Sourdough [release and version]
+Interface Test
+Line Seperator
+OnOff  [test button - pressing this button push the Onoff pin once.
+Fan   [test button - pressing this button push the Fan pin once.
+	Minimum Time -   [test button - pressing this button will invoke   setMinimumTime once.
+	Maximum Time -   [test button - pressing this button will invoke   setMaximumTime once.
+	150C  [test button - pressing this button will invoke adjustTemperature(150);
+	160C  [test button - pressing this button will invoke adjustTemperature(160);
+	repeat this to the other temperatures 10 degrees apart until l 240C.
+At the bottom of the web page, add a “Return” button If retyrb button is pressed return to the previous screen.
+
+
+Release 1.38:
+Refer to the attached code. This is the ESP32 Coffee Roasting Automation project. Please do not include any ESP8266 codes. Keep all previously defined log messages intact, do not try to streamline the code by removing any of the serial.print statements and debug messages. 
+Produce the fully updated source code, followed by an explanation of changes and code snippets for modified sections.
+
+*1 There is already a hardware kill switch. Add a Cooldown button on the Roasting page (on the line after the pause button).
+to be displayed when status is running. When pressed, display the “Confirm to Cooldown” button. When pressed, following similar logic as the hardware kill switch to immediately go to cooldown stage skipping the rest of the roasting instructions.
+
+
+
+
+
+
+*2 On the iphone browser, when a button is clicked that requires a reboot of the ESP32 (e.g. Reset, Save Config, Switch to WIFI/Standalone, Erase Config , the browser cannot get back the page after the reboot. To fix this, display the countdown message while the ESP32 reboots, then reconnect to the page.
+
+
+Release 1.38a:
+Refer to the attached code. This is the ESP32 Coffee Roasting Automation project. Please do not include any ESP8266 codes. Keep all previously defined log messages intact, do not try to streamline the code by removing any of the serial.print statements and debug messages. 
+Produce the fully updated source code, followed by an explanation of changes and code snippets for modified sections.
+The String generateRebootingHtml function did not work as expected, the browser still hung after ESP32 rebooted.
+Please check what else can be the problem. See if removing Authorized client security check will be better.
+
+
+
+
