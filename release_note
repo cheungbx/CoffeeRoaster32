@@ -346,6 +346,19 @@ Produce the fully updated source code, followed by an explanation of changes and
 The String generateRebootingHtml function did not work as expected, the browser still hung after ESP32 rebooted.
 Please check what else can be the problem. See if removing Authorized client security check will be better.
 
+Release 1.39:
+Refer to the attached code. This is the ESP32 Coffee Roasting Automation project. Please do not include any ESP8266 codes. Keep all previously defined log messages intact, do not try to streamline the code by removing any of the serial.print statements and debug messages. 
+Produce the fully updated source code, followed by an explanation of changes and code snippets for modified sections.
+*1 Modify the void updateOledDisplay() to display the following 
+if the current state is Roasting,  do not display the SSID and IP address, keep the current status , total time, and the temperature and RoR.
+Add the current instructions and the next 3 instructions to be executed, each on its own line, roll it up as each instruction is completed, with the following format.
+n/m mm:ss tttC FAN f
+where 
+n is the current instruction number
+m is the total number of instructions.
+mm:ss is the time from the current roasting instruction in minutes seconds format.
+ttt is the target Temperature
+f is the target fanspeed
 
 
 
