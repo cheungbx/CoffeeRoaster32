@@ -95,6 +95,21 @@ B3            GPIO 17       TimeAPin Rotary Encoder Quadrature Signal
 B4            GPIO 18       OnOffPin
 B5            GPIO 19       FanPin 
 
+2x6 Male layout
+-------
+FDB97531
+ECA86420
+---[]---
+
+2x6 Male      SN74HCT245N   Coffee Roasting Machine 
+Pin 0                       GND
+Pin 1                       5V
+Pin 2         A0            TemperaturePin Rotary Encoder
+Pin 3         A1            TemperatureAPin Rotary Encoder Quadrature Signal
+Pin 4         A2            TimePin Rotry Encoder
+Pin 5         A3            TimeAPin Rotary Encoder Quadrature Signal
+Pin 6         A4            OnOffPin
+Pin 7         A5            FanPin 
 */
 
 // 2. Add explicit type mapping for legacy libraries to avoid core breakages
