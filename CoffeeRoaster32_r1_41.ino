@@ -54,15 +54,15 @@ Servo's       Orange  Singal
 SN74HCT245N is a 20-pin octal bus transceiver for 3V to 5V or 5V to 3V
           +---U---+
    DIR  1 |       | 20  VCC
-    A1  2 |       | 19  OE (Active Low)
-    A2  3 |       | 18  B1
-    A3  4 |       | 17  B2
-    A4  5 |       | 16  B3
-    A5  6 |       | 15  B4
-    A6  7 |       | 14  B5
-    A7  8 |       | 13  B6
-    A8  9 |       | 12  B7
-   GND 10 |       | 11  B8
+    A0  2 |       | 19  OE (Active Low)
+    A1  3 |       | 18  B0
+    A2  4 |       | 17  B1
+    A3  5 |       | 16  B2
+    A4  6 |       | 15  B3
+    A5  7 |       | 14  B4
+    A6  8 |       | 13  B5
+    A7  9 |       | 12  B6
+   GND 10 |       | 11  B7
           +-------+
 
 Pin Descriptions
